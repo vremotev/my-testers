@@ -1,0 +1,69 @@
+﻿name: Recover APK for my PC
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Original Android build run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download original encrypted APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-android
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: in
+
+      - name: Decrypt and re-encrypt for this PC
+        env:
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+
+          test -n "$ARTIFACT_PASSPHRASE"
+          test -s in/app.apk.enc
+          test -s results_public.pem
+
+          openssl enc -d -aes-256-cbc -pbkdf2 \
+            -in in/app.apk.enc \
+            -out app.apk \
+            -pass env:ARTIFACT_PASSPHRASE
+
+          KEY="$(openssl rand -hex 32)"
+          mkdir -p out
+
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in app.apk \
+            -out out/app.apk.private.enc \
+            -pass "pass:$KEY"
+
+          printf '%s' "$KEY" | openssl pkeyutl -encrypt \
+            -pubin -inkey results_public.pem \
+            -pkeyopt rsa_padding_mode:oaep \
+            -out out/app.apk.key.bin
+
+          rm -f app.apk
+          unset KEY
+
+          echo "APK encrypted for the PC public key."
+
+      - name: Upload private recovery artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovered-apk-${{ inputs.run_id }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
