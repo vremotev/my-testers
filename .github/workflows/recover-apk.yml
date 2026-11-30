@@ -1,4 +1,4 @@
-﻿name: Recover APK for my PC
+name: Recover APK for my PC
 
 on:
   workflow_dispatch:
