@@ -52,6 +52,6 @@ jobs:
       - name: Upload encrypted APK
         uses: actions/upload-artifact@v4
         with:
-          name: arm64-android-apk
+          name: app-android
           path: out/app.apk.enc
           retention-days: 3
